@@ -1,0 +1,8 @@
+node_modules/
+dist/
+apps-script/dist/
+apps-script/.clasp.json
+.env
+*.tfstate*
+.terraform/
+loadtest/results/*.json

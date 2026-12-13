@@ -1,0 +1,7 @@
+dist
+apps-script/dist
+node_modules
+n8n/workflows
+package-lock.json
+docs/diagrams
+*.md
