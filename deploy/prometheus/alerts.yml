@@ -1,0 +1,22 @@
+# SLOs: 99.5% of API requests succeed; p95 under 500 ms; no jobs stuck retrying.
+groups:
+  - name: agency-ops
+    rules:
+      - alert: ApiErrorRateHigh
+        expr: sum(rate(http_request_duration_seconds_count{status=~"5.."}[10m])) / sum(rate(http_request_duration_seconds_count[10m])) > 0.005
+        for: 10m
+        labels: { severity: page }
+        annotations: { summary: 'API 5xx above 0.5% for 10 min' }
+      - alert: ApiLatencyHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[10m]))) > 0.5
+        for: 15m
+        labels: { severity: ticket }
+        annotations: { summary: 'API p95 above 500 ms' }
+      - alert: JobsRetrying
+        expr: sum by (queue) (increase(jobs_total{outcome="retry"}[30m])) > 10
+        labels: { severity: ticket }
+        annotations: { summary: '{{ $labels.queue }} retried more than 10 jobs in 30 min' }
+      - alert: WebhookBadSignatures
+        expr: increase(webhook_events_total{result="bad_signature"}[1h]) > 5
+        labels: { severity: ticket }
+        annotations: { summary: 'Stripe webhook signature failures' }
