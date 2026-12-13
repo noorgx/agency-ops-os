@@ -1,0 +1,221 @@
+{
+  "name": "Weekly client reports",
+  "nodes": [
+    {
+      "id": "b7a2c3d5-c4f4-5959-ae44-1f3b246d0482",
+      "name": "Monday 07:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "287ce21d-c093-51b8-9481-127898d961cd",
+      "name": "Active clients",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.AIRTABLE_BASE_ID }}"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Clients"
+        },
+        "filterByFormula": "{Status} = 'Active'",
+        "options": {}
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "airtable",
+          "name": "Airtable PAT"
+        }
+      }
+    },
+    {
+      "id": "5a56b111-14cd-5085-8eb2-c0ce3f234fc5",
+      "name": "Last week",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const d = new Date();\nd.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) - 7);\nreturn $input.all().map((i) => ({ json: { ...i.json, weekStart: d.toISOString().slice(0, 10) } }));"
+      }
+    },
+    {
+      "id": "c38888b2-5c52-53f4-b10b-c1c00bc1528a",
+      "name": "One client at a time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "9126b9a0-149f-52bb-9b22-158a3a2b601c",
+      "name": "GET weekly report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.OPS_API_URL }}/v1/reports/weekly?clientId={{ $json.id }}&weekStart={{ $json.weekStart }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ops-api-key",
+          "name": "Ops API key (automation)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "21b91163-7a77-5d30-96f2-6e46abc34c82",
+      "name": "Apps Script: sheet + PDF + email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APPS_SCRIPT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ token: $env.APPS_SCRIPT_TOKEN, sendTo: $('One client at a time').item.json.Email, report: $json }) }}",
+        "options": {
+          "timeout": 60000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": true
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Monday 07:00 UTC": {
+      "main": [
+        [
+          {
+            "node": "Active clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Active clients": {
+      "main": [
+        [
+          {
+            "node": "Last week",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Last week": {
+      "main": [
+        [
+          {
+            "node": "One client at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One client at a time": {
+      "main": [
+        [],
+        [
+          {
+            "node": "GET weekly report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET weekly report": {
+      "main": [
+        [
+          {
+            "node": "Apps Script: sheet + PDF + email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apps Script: sheet + PDF + email": {
+      "main": [
+        [
+          {
+            "node": "One client at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "errorWorkflow": ""
+  },
+  "tags": [
+    {
+      "name": "reports"
+    }
+  ],
+  "pinData": {},
+  "id": "344300b2-38bb-51"
+}

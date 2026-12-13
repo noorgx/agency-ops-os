@@ -1,0 +1,321 @@
+{
+  "name": "Client onboarding",
+  "nodes": [
+    {
+      "id": "0a0f448d-d6fb-55b0-94ac-33b39d988741",
+      "name": "Intake form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "formTitle": "Start a project with us",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Company name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Contact name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Currency",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "USD"
+                  },
+                  {
+                    "option": "EUR"
+                  },
+                  {
+                    "option": "GBP"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Hourly rate",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Projects (one per line, name | budget hours)",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Thanks. Your welcome email is on its way."
+            }
+          }
+        }
+      },
+      "webhookId": "client-intake"
+    },
+    {
+      "id": "1d573767-3131-50bf-aafc-0b9816c70534",
+      "name": "Map to intake DTO",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const f = $input.first().json;\nconst projects = String(f['Projects (one per line, name | budget hours)'])\n  .split('\\n').map((l) => l.trim()).filter(Boolean)\n  .map((l) => { const [name, hours] = l.split('|').map((s) => s.trim()); return hours ? { name, budgetHours: Number(hours) } : { name }; });\nreturn [{ json: {\n  companyName: f['Company name'], contactName: f['Contact name'], email: f['Email'],\n  currency: f['Currency'], hourlyRate: Number(f['Hourly rate']), projects,\n} }];"
+      }
+    },
+    {
+      "id": "a9b8326c-e87e-5363-b897-b7846db50762",
+      "name": "POST /v1/onboarding",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OPS_API_URL }}/v1/onboarding",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ops-api-key",
+          "name": "Ops API key (automation)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "2a9dc787-c864-5710-8226-788d07f9ffec",
+      "name": "Wait 20s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "amount": 20
+      },
+      "webhookId": "onboarding-wait"
+    },
+    {
+      "id": "af1caf2a-b784-5489-80f3-95e61ac465d4",
+      "name": "GET job status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.OPS_API_URL }}/v1/jobs/onboarding.run/{{ $('POST /v1/onboarding').item.json.jobId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ops-api-key",
+          "name": "Ops API key (automation)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "f0cc2a25-5b53-5ea6-9736-9fbd5fcfcc00",
+      "name": "Completed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.state }}",
+              "rightValue": "completed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cfc1823e-3a3e-5bc4-b8bc-2806deb5034f",
+      "name": "Welcome email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1320,
+        -100
+      ],
+      "parameters": {
+        "sendTo": "={{ $('Map to intake DTO').item.json.email }}",
+        "subject": "Welcome aboard, {{ $('Map to intake DTO').item.json.contactName }}",
+        "emailType": "text",
+        "message": "Your workspace is ready. We will book the kickoff call this week."
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "gmail",
+          "name": "Gmail (agency)"
+        }
+      }
+    },
+    {
+      "id": "27adbb04-030a-5a04-a35c-cc5d8e6dabf0",
+      "name": "Retry later",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "amount": 60
+      },
+      "webhookId": "onboarding-retry"
+    }
+  ],
+  "connections": {
+    "Intake form": {
+      "main": [
+        [
+          {
+            "node": "Map to intake DTO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map to intake DTO": {
+      "main": [
+        [
+          {
+            "node": "POST /v1/onboarding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /v1/onboarding": {
+      "main": [
+        [
+          {
+            "node": "Wait 20s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 20s": {
+      "main": [
+        [
+          {
+            "node": "GET job status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET job status": {
+      "main": [
+        [
+          {
+            "node": "Completed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Completed?": {
+      "main": [
+        [
+          {
+            "node": "Welcome email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retry later",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry later": {
+      "main": [
+        [
+          {
+            "node": "GET job status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "errorWorkflow": ""
+  },
+  "tags": [
+    {
+      "name": "onboarding"
+    }
+  ],
+  "pinData": {},
+  "id": "e5a57222-7e09-5f"
+}
