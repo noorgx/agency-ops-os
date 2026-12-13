@@ -1,0 +1,106 @@
+{
+  "name": "Dead-letter alert",
+  "nodes": [
+    {
+      "id": "1408af25-b8a0-5877-9180-ff41a8a55b2e",
+      "name": "Every hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d88ffa45-631b-5a04-914d-1c28ec6de03b",
+      "name": "New dead letters",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT name, count(*)::int AS jobs FROM pgboss.job WHERE name LIKE '%.dlq' AND created_on > now() - interval '1 hour' GROUP BY name",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "ops-db-readonly",
+          "name": "Ops DB (read only)"
+        }
+      },
+      "alwaysOutputData": false
+    },
+    {
+      "id": "112623c9-95b4-5f8a-a14a-4565373368a8",
+      "name": "Email ops",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "sendTo": "={{ $env.OPS_ALERT_EMAIL }}",
+        "subject": "Dead-letter queue: {{ $json.name }} has {{ $json.jobs }} new jobs",
+        "emailType": "text",
+        "message": "Open the runbook: docs/runbook.md#dead-letter-queue"
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "gmail",
+          "name": "Gmail (agency)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every hour": {
+      "main": [
+        [
+          {
+            "node": "New dead letters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New dead letters": {
+      "main": [
+        [
+          {
+            "node": "Email ops",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "errorWorkflow": ""
+  },
+  "tags": [
+    {
+      "name": "ops"
+    }
+  ],
+  "pinData": {},
+  "id": "8e333eb5-f3f2-52"
+}

@@ -1,0 +1,106 @@
+{
+  "name": "Monthly invoicing",
+  "nodes": [
+    {
+      "id": "53d343b9-c0dc-586d-8819-87f009a316a5",
+      "name": "1st of month 06:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 1 * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8f958021-389a-59ee-8511-bcc9da29bf90",
+      "name": "Previous month",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const now = new Date();\nconst start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));\nconst end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0));\nconst iso = (d) => d.toISOString().slice(0, 10);\nreturn [{ json: { periodStart: iso(start), periodEnd: iso(end) } }];"
+      }
+    },
+    {
+      "id": "82e4bdd8-c317-5976-a137-49d0c9f70e9d",
+      "name": "POST /v1/invoice-runs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OPS_API_URL }}/v1/invoice-runs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ops-api-key",
+          "name": "Ops API key (automation)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "1st of month 06:00 UTC": {
+      "main": [
+        [
+          {
+            "node": "Previous month",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Previous month": {
+      "main": [
+        [
+          {
+            "node": "POST /v1/invoice-runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "errorWorkflow": ""
+  },
+  "tags": [
+    {
+      "name": "invoicing"
+    }
+  ],
+  "pinData": {},
+  "id": "8457fa64-bf60-59"
+}
