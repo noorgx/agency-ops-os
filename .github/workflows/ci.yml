@@ -69,14 +69,14 @@ jobs:
       - name: Build image
         run: docker build -t agency-ops:ci .
       - name: Trivy image scan (fail on high and critical)
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: agency-ops:ci
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
       - name: Trivy config scan (Dockerfile, compose, Terraform)
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
           scan-ref: .
