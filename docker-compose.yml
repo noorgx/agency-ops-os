@@ -1,0 +1,92 @@
+# One command: docker compose up -d
+# Secrets come from .env (copy .env.example). Nothing secret lives in this file.
+name: agency-ops
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ops
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: ops
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ops']
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    environment: &ops-env
+      ROLE: api
+      DATABASE_URL: postgres://ops:${POSTGRES_PASSWORD}@postgres:5432/ops
+      API_KEYS: ${API_KEYS}
+      AIRTABLE_TOKEN: ${AIRTABLE_TOKEN}
+      AIRTABLE_BASE_ID: ${AIRTABLE_BASE_ID}
+      NOTION_TOKEN: ${NOTION_TOKEN}
+      NOTION_CLIENTS_DATA_SOURCE_ID: ${NOTION_CLIENTS_DATA_SOURCE_ID}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
+      OTEL_SERVICE_NAME: agency-ops
+    ports: ['127.0.0.1:8080:8080']
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  worker:
+    build: .
+    environment:
+      <<: *ops-env
+      ROLE: worker
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres: { condition: service_healthy }
+    deploy:
+      replicas: 2
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: n8n
+      DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD:?set in .env}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set in .env}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: 'false'
+      GENERIC_TIMEZONE: UTC
+      WEBHOOK_URL: ${N8N_PUBLIC_URL:-http://localhost:5678/}
+      OPS_API_URL: http://api:8080
+      AIRTABLE_BASE_ID: ${AIRTABLE_BASE_ID}
+      APPS_SCRIPT_URL: ${APPS_SCRIPT_URL}
+      APPS_SCRIPT_TOKEN: ${APPS_SCRIPT_TOKEN}
+      OPS_ALERT_EMAIL: ${OPS_ALERT_EMAIL}
+    ports: ['127.0.0.1:5678:5678']
+    volumes:
+      - n8ndata:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports: ['127.0.0.1:9090:9090']
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ['127.0.0.1:3000:3000']
+
+volumes:
+  pgdata:
+  n8ndata:

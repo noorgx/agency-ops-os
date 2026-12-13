@@ -1,0 +1,19 @@
+#cloud-config
+package_update: true
+packages: [ca-certificates, curl, fail2ban, unattended-upgrades]
+write_files:
+  - path: /etc/caddy/Caddyfile
+    content: |
+      ${api_domain} {
+        # Only the Stripe webhook and the n8n/Apps Script callers reach the API from outside.
+        reverse_proxy 127.0.0.1:8080
+      }
+      ${n8n_domain} {
+        reverse_proxy 127.0.0.1:5678
+      }
+runcmd:
+  - curl -fsSL https://get.docker.com | sh
+  - systemctl enable --now docker
+  - docker run -d --name caddy --restart unless-stopped --network host -v /etc/caddy:/etc/caddy -v caddy_data:/data caddy:2
+  - mkdir -p /opt/agency-ops
+  - sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config && systemctl restart ssh
