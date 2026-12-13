@@ -1,0 +1,251 @@
+openapi: 3.1.0
+info:
+  title: Agency Ops OS API
+  version: 1.0.0
+  description: |
+    Back end for the agency ops automations. n8n calls it with the automation key,
+    Google Apps Script with the reporter key, Stripe calls the webhook.
+    Every error is an RFC 9457 problem (application/problem+json).
+servers:
+  - url: http://localhost:8080
+security:
+  - bearer: []
+tags:
+  - name: onboarding
+  - name: invoicing
+  - name: reports
+  - name: webhooks
+  - name: ops
+paths:
+  /healthz:
+    get:
+      tags: [ops]
+      security: []
+      summary: Liveness
+      responses:
+        '200': { description: Alive, content: { application/json: { schema: { $ref: '#/components/schemas/Status' } } } }
+  /readyz:
+    get:
+      tags: [ops]
+      security: []
+      summary: Readiness (database reachable)
+      responses:
+        '200': { description: Ready, content: { application/json: { schema: { $ref: '#/components/schemas/Status' } } } }
+        '503': { description: Not ready, content: { application/json: { schema: { $ref: '#/components/schemas/Status' } } } }
+  /metrics:
+    get:
+      tags: [ops]
+      security: []
+      summary: Prometheus metrics
+      responses:
+        '200': { description: Metrics in text format, content: { text/plain: { schema: { type: string } } } }
+  /v1/onboarding:
+    post:
+      tags: [onboarding]
+      summary: Queue a client onboarding (role automation)
+      description: One live job per email. Creates the Airtable client and projects, a Stripe customer and a Notion page.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Intake' } } }
+      responses:
+        '202':
+          description: Queued, or already queued for this email
+          headers: { Location: { schema: { type: string }, description: Job status URL } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Accepted' } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/jobs/{queue}/{id}:
+    get:
+      tags: [onboarding]
+      summary: Job status (role automation)
+      parameters:
+        - {
+            name: queue,
+            in: path,
+            required: true,
+            schema: { type: string, enum: [onboarding.run, invoice.client, stripe.event] },
+          }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Job, content: { application/json: { schema: { $ref: '#/components/schemas/Job' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/invoice-runs:
+    post:
+      tags: [invoicing]
+      summary: Queue one invoice job per active client (role automation)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/InvoiceRun' } } }
+      responses:
+        '202':
+          { description: Queued, content: { application/json: { schema: { $ref: '#/components/schemas/InvoiceRunResult' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /v1/webhooks/stripe:
+    post:
+      tags: [webhooks]
+      security: []
+      summary: Stripe webhook (signed with Stripe-Signature)
+      parameters:
+        - { name: Stripe-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/WebhookResult' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+  /v1/reports/weekly:
+    get:
+      tags: [reports]
+      summary: Weekly client report (roles automation, reporter)
+      parameters:
+        - { name: clientId, in: query, required: true, schema: { type: string, pattern: '^rec[A-Za-z0-9]{14}$' } }
+        - { name: weekStart, in: query, required: true, schema: { type: string, format: date }, description: A Monday }
+        - { name: If-None-Match, in: header, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: Report
+          headers: { ETag: { schema: { type: string } }, Cache-Control: { schema: { type: string } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/WeeklyReport' } } }
+        '304': { description: Not modified }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/reports/utilization:
+    get:
+      tags: [reports]
+      summary: Team utilization for a week (roles automation, reporter)
+      parameters:
+        - { name: weekStart, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          { description: Utilization, content: { application/json: { schema: { $ref: '#/components/schemas/Utilization' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  responses:
+    Problem:
+      description: RFC 9457 problem
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+  schemas:
+    Status:
+      type: object
+      required: [status]
+      properties: { status: { type: string } }
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        errors:
+          type: array
+          items: { type: object, required: [path, message], properties: { path: { type: string }, message: { type: string } } }
+    Intake:
+      type: object
+      additionalProperties: false
+      required: [companyName, contactName, email, currency, hourlyRate, projects]
+      properties:
+        companyName: { type: string, minLength: 1, maxLength: 120 }
+        contactName: { type: string, minLength: 1, maxLength: 120 }
+        email: { type: string, format: email, maxLength: 254 }
+        currency: { type: string, minLength: 3, maxLength: 3, examples: [USD] }
+        hourlyRate: { type: number, exclusiveMinimum: 0, maximum: 10000 }
+        projects:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string, minLength: 1, maxLength: 120 }
+              budgetHours: { type: number, exclusiveMinimum: 0 }
+    Accepted:
+      type: object
+      required: [jobId, status]
+      properties:
+        jobId: { type: [string, 'null'] }
+        status: { type: string, enum: [queued, already_queued] }
+    Job:
+      type: object
+      required: [id, queue, state, output]
+      properties:
+        id: { type: string }
+        queue: { type: string }
+        state: { type: string, enum: [created, retry, active, completed, cancelled, failed] }
+        output: {}
+    InvoiceRun:
+      type: object
+      required: [periodStart, periodEnd]
+      properties:
+        periodStart: { type: string, format: date }
+        periodEnd: { type: string, format: date }
+    InvoiceRunResult:
+      type: object
+      required: [queued, skipped]
+      properties:
+        queued: { type: integer, minimum: 0 }
+        skipped: { type: integer, minimum: 0 }
+    WebhookResult:
+      type: object
+      required: [received, result]
+      properties:
+        received: { type: boolean }
+        result: { type: string, enum: [queued, duplicate, ignored] }
+    Week:
+      type: object
+      required: [start, end]
+      properties: { start: { type: string, format: date }, end: { type: string, format: date } }
+    WeeklyReport:
+      type: object
+      required: [clientId, clientName, week, totals, projects]
+      properties:
+        clientId: { type: string }
+        clientName: { type: string }
+        week: { $ref: '#/components/schemas/Week' }
+        totals:
+          type: object
+          required: [minutes, billableMinutes]
+          properties: { minutes: { type: integer }, billableMinutes: { type: integer } }
+        projects:
+          type: array
+          items:
+            type: object
+            required: [id, name, minutesThisWeek, minutesToDate, budgetMinutes, burnPct, status]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              minutesThisWeek: { type: integer }
+              minutesToDate: { type: integer }
+              budgetMinutes: { type: [integer, 'null'] }
+              burnPct: { type: [integer, 'null'] }
+              status: { type: string, enum: [on_track, at_risk, over_budget, no_budget] }
+    Utilization:
+      type: object
+      required: [week, people, teamUtilizationPct]
+      properties:
+        week: { $ref: '#/components/schemas/Week' }
+        teamUtilizationPct: { type: [integer, 'null'] }
+        people:
+          type: array
+          items:
+            type: object
+            required: [id, name, capacityMinutes, loggedMinutes, billableMinutes, utilizationPct]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              capacityMinutes: { type: integer }
+              loggedMinutes: { type: integer }
+              billableMinutes: { type: integer }
+              utilizationPct: { type: [integer, 'null'] }

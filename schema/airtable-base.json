@@ -1,0 +1,98 @@
+{
+  "$comment": "Airtable base as code. scripts/setup-airtable.ts creates missing tables and fields. Airtable's API cannot delete or retype fields, so changes here are add-only.",
+  "tables": [
+    {
+      "name": "Clients",
+      "fields": [
+        { "name": "Name", "type": "singleLineText" },
+        { "name": "Contact", "type": "singleLineText" },
+        { "name": "Email", "type": "email" },
+        { "name": "Currency", "type": "singleLineText" },
+        { "name": "Hourly Rate", "type": "number", "options": { "precision": 2 } },
+        {
+          "name": "Status",
+          "type": "singleSelect",
+          "options": { "choices": [{ "name": "Onboarding" }, { "name": "Active" }, { "name": "Paused" }, { "name": "Closed" }] }
+        },
+        { "name": "Stripe Customer ID", "type": "singleLineText" },
+        { "name": "Notion Page", "type": "url" }
+      ]
+    },
+    {
+      "name": "Team",
+      "fields": [
+        { "name": "Name", "type": "singleLineText" },
+        { "name": "Email", "type": "email" },
+        { "name": "Role", "type": "singleLineText" },
+        { "name": "Weekly Capacity Hours", "type": "number", "options": { "precision": 1 } }
+      ]
+    },
+    {
+      "name": "Projects",
+      "fields": [
+        { "name": "Name", "type": "singleLineText" },
+        { "name": "Client", "type": "multipleRecordLinks", "options": { "linkedTable": "Clients" } },
+        { "name": "Budget Hours", "type": "number", "options": { "precision": 1 } },
+        { "name": "Hourly Rate", "type": "number", "options": { "precision": 2 } },
+        {
+          "name": "Status",
+          "type": "singleSelect",
+          "options": { "choices": [{ "name": "Planned" }, { "name": "Active" }, { "name": "Done" }] }
+        }
+      ]
+    },
+    {
+      "name": "Invoices",
+      "fields": [
+        { "name": "Invoice Key", "type": "singleLineText" },
+        { "name": "Client", "type": "multipleRecordLinks", "options": { "linkedTable": "Clients" } },
+        { "name": "Period Start", "type": "date", "options": { "dateFormat": { "name": "iso" } } },
+        { "name": "Period End", "type": "date", "options": { "dateFormat": { "name": "iso" } } },
+        {
+          "name": "State",
+          "type": "singleSelect",
+          "options": {
+            "choices": [
+              { "name": "creating" },
+              { "name": "draft" },
+              { "name": "open" },
+              { "name": "paid" },
+              { "name": "void" },
+              { "name": "uncollectible" }
+            ]
+          }
+        },
+        { "name": "Total", "type": "number", "options": { "precision": 2 } },
+        { "name": "Stripe Invoice ID", "type": "singleLineText" },
+        { "name": "Hosted URL", "type": "url" }
+      ]
+    },
+    {
+      "name": "Time Entries",
+      "fields": [
+        { "name": "Entry", "type": "singleLineText" },
+        { "name": "Project", "type": "multipleRecordLinks", "options": { "linkedTable": "Projects" } },
+        { "name": "Person", "type": "multipleRecordLinks", "options": { "linkedTable": "Team" } },
+        { "name": "Date", "type": "date", "options": { "dateFormat": { "name": "iso" } } },
+        { "name": "Hours", "type": "number", "options": { "precision": 2 } },
+        { "name": "Billable", "type": "checkbox", "options": { "icon": "check", "color": "greenBright" } },
+        { "name": "Notes", "type": "multilineText" },
+        { "name": "Invoice", "type": "multipleRecordLinks", "options": { "linkedTable": "Invoices" } }
+      ]
+    },
+    {
+      "name": "Tasks",
+      "fields": [
+        { "name": "Name", "type": "singleLineText" },
+        { "name": "Project", "type": "multipleRecordLinks", "options": { "linkedTable": "Projects" } },
+        { "name": "Assignee", "type": "multipleRecordLinks", "options": { "linkedTable": "Team" } },
+        { "name": "Due", "type": "date", "options": { "dateFormat": { "name": "iso" } } },
+        {
+          "name": "Status",
+          "type": "singleSelect",
+          "options": { "choices": [{ "name": "Todo" }, { "name": "Doing" }, { "name": "Review" }, { "name": "Done" }] }
+        }
+      ]
+    }
+  ]
+}
