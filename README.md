@@ -50,6 +50,18 @@ All diagrams (C4 context and containers, deployment, data flow, sequence with fa
 
 Load runs: laptop, Docker Desktop, fake Airtable with 150 ms latency per call. Script: [loadtest/k6.js](loadtest/k6.js).
 
+## Screenshots
+Local stack: real API with fake Airtable/Notion, n8n with the 4 workflows imported, Prometheus + Grafana under the k6 load (18,081 requests, 0 failed).
+
+| | |
+|---|---|
+| ![Onboarding](docs/screenshots/02-onboarding.png) **Client onboarding:** form, DTO, API, poll until done, welcome email | ![Weekly reports](docs/screenshots/04-weekly-reports.png) **Weekly reports:** Airtable clients, one at a time, Apps Script sheet + PDF + email |
+| ![Invoicing](docs/screenshots/03-invoicing.png) **Monthly invoicing:** schedule calls the exactly-once invoice run | ![Dead letter](docs/screenshots/05-dead-letter.png) **Dead-letter alert:** hourly check, email when jobs are stuck |
+| ![Grafana](docs/screenshots/06-grafana.png) **Ops dashboard under load:** req/s per route, p95, webhooks, 99% report cache hits | ![Alerts](docs/screenshots/07-alerts.png) **SLO alert rules** loaded in Prometheus |
+| ![API](docs/screenshots/08-api.png) **API contract** (OpenAPI 3.1, role-scoped keys) | ![Workflows](docs/screenshots/01-workflows.png) **n8n:** the 4 workflows as code, imported |
+
+Airtable base, Notion pages, Google Sheets and the Softr portal need the owner's accounts (not shown).
+
 ## Run it
 ```bash
 cp .env.example .env        # fill in test-mode keys
