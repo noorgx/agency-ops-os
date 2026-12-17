@@ -1,0 +1,8 @@
+01-workflows.png: "n8n: the 4 workflows as code, imported"
+02-onboarding.png: "Client onboarding: form, DTO, API, poll until done, welcome email"
+03-invoicing.png: "Monthly invoicing: schedule calls the exactly-once invoice run"
+04-weekly-reports.png: "Weekly reports: Airtable clients, one at a time, Apps Script sheet + PDF + email"
+05-dead-letter.png: "Dead-letter alert: hourly check, email when jobs are stuck"
+06-grafana.png: "Ops dashboard under load: req/s per route, p95, webhooks, 99% report cache hits"
+07-alerts.png: "SLO alert rules loaded in Prometheus"
+08-api.png: "API contract (OpenAPI 3.1, role-scoped keys)"
